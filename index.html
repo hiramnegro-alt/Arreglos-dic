@@ -1021,8 +1021,17 @@
     import { getFirestore, doc, setDoc, updateDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     // =========================================================================
-    // 1. CONFIGURACIÓN DE ESTADO Y FIREBASE
+    // 1. CONFIGURACIÓN DE ESTADO Y FIREBASE (PEGA TU CONFIG AQUÍ PARA GITHUB)
     // =========================================================================
+    const FIREBASE_CONFIG_GITHUB = {
+      apiKey: "AIzaSyAaKI_iZ_neQ1YHr0IlNXNf8MCMpN1FQ00",
+      authDomain: "arreglos-f4e4a.firebaseapp.com",
+      projectId: "arreglos-f4e4a",
+      storageBucket: "arreglos-f4e4a.firebasestorage.app",
+      messagingSenderId: "1086403110135",
+      appId: "1:1086403110135:web:d903268cdc04ce70659ff2"
+    };
+
     const appId = typeof __app_id !== 'undefined' && __app_id ? __app_id : 'arreglos-diciembre-app';
     const DEFAULT_ROOM = 'DICIEMBRE-MAMA';
 
@@ -1157,7 +1166,6 @@
     // 2. INICIALIZACIÓN DE FIREBASE Y SUSCRIPCIÓN EN TIEMPO REAL
     // =========================================================================
     function getOrdersCollectionRef(roomCode) {
-      // Colección pública compartida por sala dentro de la ruta obligatoria
       const safeRoom = encodeURIComponent(roomCode.trim().toUpperCase() || DEFAULT_ROOM);
       return collection(state.db, 'artifacts', appId, 'public', 'data', `orders_${safeRoom}`);
     }
@@ -1194,7 +1202,6 @@
       try {
         const colRef = getOrdersCollectionRef(state.roomCode);
 
-        // Consulta simple sin orderBy/where compuestos; ordenamos en memoria
         state.unsubscribeOrders = onSnapshot(
           colRef,
           (snapshot) => {
@@ -1219,7 +1226,6 @@
               });
             });
 
-            // Ordena primero por fecha de entrega, luego por hora y finalmente por actualización
             loaded.sort((a, b) => {
               const dateCmp = (a.deliveryDate || '9999-12-31').localeCompare(b.deliveryDate || '9999-12-31');
               if (dateCmp !== 0) return dateCmp;
@@ -1237,11 +1243,10 @@
             console.error('Error en suscripción en tiempo real:', error);
             state.isConnected = false;
             updateConnectionBadge('error', 'Error de conexión');
-            showToast('No se pudo sincronizar con la sala. Revisa tu conexión.', 'error');
+            showToast('No se pudo sincronizar con la sala. Revisa reglas/conexión.', 'error');
           }
         );
 
-        // Suscripción en vivo para cuenta de depósito
         state.unsubscribeAccount = onSnapshot(
           getAccountDocRef(state.roomCode),
           (docSnap) => {
@@ -1261,7 +1266,6 @@
           }
         );
 
-        // Suscripción en vivo para campañas de publicidad pagada
         state.unsubscribeAds = onSnapshot(
           getAdsCollectionRef(state.roomCode),
           (snapshot) => {
@@ -1291,21 +1295,38 @@
       }
     }
 
+    function resolveFirebaseConfig() {
+      if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+        return typeof __firebase_config === 'string'
+          ? JSON.parse(__firebase_config)
+          : __firebase_config;
+      }
+
+      const hasRealGithubConfig =
+        FIREBASE_CONFIG_GITHUB &&
+        FIREBASE_CONFIG_GITHUB.apiKey &&
+        FIREBASE_CONFIG_GITHUB.projectId &&
+        !String(FIREBASE_CONFIG_GITHUB.apiKey).startsWith('PEGA_AQUI_');
+
+      return hasRealGithubConfig ? FIREBASE_CONFIG_GITHUB : null;
+    }
+
     async function initFirebaseApp() {
       try {
-        if (typeof __firebase_config === 'undefined' || !__firebase_config) {
-          updateConnectionBadge('error', 'Configuración no disponible');
+        const firebaseConfig = resolveFirebaseConfig();
+
+        if (!firebaseConfig) {
+          updateConnectionBadge('error', 'Falta Firebase Config');
           document.getElementById('ordersListContainer').innerHTML = `
-            <div class="bg-white rounded-2xl border border-amber-200 p-6 text-center text-sm text-amber-900">
-              No se detectó la configuración de base de datos en este entorno.
+            <div class="bg-white rounded-2xl border border-amber-200 p-6 text-center space-y-2 text-sm text-amber-900">
+              <p class="font-bold">Falta pegar tu configuración de Firebase en index.html</p>
+              <p class="text-xs text-amber-800">
+                Abre tu proyecto en Firebase Console → Configuración del proyecto → Tus apps, copia el objeto <code>firebaseConfig</code> y pégalo en <code>FIREBASE_CONFIG_GITHUB</code> dentro de <code>index.html</code>.
+              </p>
             </div>
           `;
           return;
         }
-
-        const firebaseConfig = typeof __firebase_config === 'string'
-          ? JSON.parse(__firebase_config)
-          : __firebase_config;
 
         const app = initializeApp(firebaseConfig);
         state.auth = getAuth(app);
@@ -1330,7 +1351,7 @@
       } catch (err) {
         console.error('Error al inicializar Firebase:', err);
         updateConnectionBadge('error', 'Error al conectar');
-        showToast('No se pudo iniciar la conexión en tiempo real.', 'error');
+        showToast('Revisa que Firestore y Anonymous Auth estén activos en Firebase.', 'error');
       }
     }
 
@@ -1471,7 +1492,6 @@
 
         return `
           <article class="bg-white rounded-2xl border ${isToday && !isDelivered ? 'border-berry-300 ring-1 ring-berry-200/70' : 'border-stone-200'} p-4 sm:p-5 shadow-sm card-hover space-y-3.5">
-            <!-- Encabezado: Cliente, Estado y Fecha/Hora -->
             <div class="flex flex-wrap items-start justify-between gap-2">
               <div class="min-w-0">
                 <div class="flex items-center gap-2 flex-wrap">
@@ -1481,7 +1501,6 @@
                   ${renderStatusBadge(order.status)}
                 </div>
 
-                <!-- Teléfono con acciones rápidas -->
                 <div class="flex items-center gap-2 flex-wrap mt-1 text-xs text-stone-600">
                   <span class="font-semibold text-gray-700">📞 ${escapeHTML(order.clientPhone || 'Sin teléfono')}</span>
                   ${order.clientPhone ? `
@@ -1507,7 +1526,6 @@
                 </div>
               </div>
 
-              <!-- Día y hora de entrega resaltados -->
               <div class="bg-pine-50 border border-pine-200/90 rounded-xl px-3 py-2 text-right shrink-0">
                 <div class="text-xs font-extrabold text-pine-800">
                   📅 ${escapeHTML(formatFriendlyDate(order.deliveryDate))}
@@ -1518,7 +1536,6 @@
               </div>
             </div>
 
-            <!-- Descripción breve del arreglo -->
             <div class="bg-stone-50 rounded-xl p-3 border border-stone-200/70">
               <div class="flex items-center justify-between gap-2 mb-0.5">
                 <p class="text-[11px] font-bold text-stone-400 uppercase tracking-wider">
@@ -1533,7 +1550,6 @@
               </p>
             </div>
 
-            <!-- Desglose económico: Total, Anticipo y Saldo Deudor -->
             <div class="grid grid-cols-3 gap-2 sm:gap-3 text-center">
               <div class="rounded-xl bg-stone-50 border border-stone-200/70 p-2.5">
                 <span class="block text-[11px] font-semibold text-stone-500">Total</span>
@@ -1553,7 +1569,6 @@
               </div>
             </div>
 
-            <!-- Botonera de acciones rápidas -->
             <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-100">
               <div class="flex items-center gap-2 flex-wrap">
                 ${!isDelivered ? `
@@ -1884,6 +1899,7 @@
 
     // =========================================================================
     // 4. OPERACIONES CRUD EN TIEMPO REAL
+    // =========================================================================
     function setOrderFormExpanded(expanded) {
       state.isOrderFormExpanded = Boolean(expanded);
       const collapsible = document.getElementById('orderFormCollapsible');
@@ -2261,13 +2277,11 @@
     }
 
     function bindEvents() {
-      // Desplegar o minimizar formulario de pedidos
       document.getElementById('toggleOrderFormBtn').addEventListener('click', (e) => {
         e.preventDefault();
         setOrderFormExpanded(!state.isOrderFormExpanded);
       });
 
-      // Filtrar pedidos de la siguiente hora al tocar la tarjeta de Pedidos
       document.getElementById('statOrdersNextHourBtn').addEventListener('click', (e) => {
         e.preventDefault();
         switchMainTab('orders');
@@ -2276,7 +2290,6 @@
         showToast('Mostrando pedidos de la siguiente hora.', 'info');
       });
 
-      // Barra de navegación inferior tipo app móvil
       document.getElementById('bottomNavHomeBtn').addEventListener('click', (e) => {
         e.preventDefault();
         switchMainTab('home');
@@ -2295,7 +2308,6 @@
         window.scrollTo({ top: 0, behavior: 'smooth' });
       });
 
-      // Acciones rápidas dentro de la pestaña Inicio
       document.getElementById('homeGoToAllOrdersBtn').addEventListener('click', (e) => {
         e.preventDefault();
         switchMainTab('orders');
@@ -2312,7 +2324,6 @@
         loadOrderIntoForm(order);
       });
 
-      // Desplegar y guardar datos de cuenta de depósito
       document.getElementById('toggleAccountFormBtn').addEventListener('click', (e) => {
         e.preventDefault();
         setAccountFormExpanded(!state.isAccountFormExpanded);
@@ -2336,7 +2347,6 @@
         if (field === 'note') copyToClipboard(info.note, 'Nota copiada.');
       });
 
-      // Publicidad pagada
       const toggleAdBtn = document.getElementById('toggleAdFormBtn');
       if (toggleAdBtn) {
         toggleAdBtn.addEventListener('click', (e) => {
@@ -2353,11 +2363,9 @@
         deleteAdCampaign(delBtn.getAttribute('data-delete-ad'));
       });
 
-      // Cálculo en vivo del saldo deudor al escribir total o anticipo
       document.getElementById('totalAmount').addEventListener('input', updateLiveDebtPreview);
       document.getElementById('depositAmount').addEventListener('input', updateLiveDebtPreview);
 
-      // Formulario de pedido
       document.getElementById('orderForm').addEventListener('submit', handleOrderFormSubmit);
       document.getElementById('cancelEditBtn').addEventListener('click', (e) => {
         e.preventDefault();
@@ -2372,7 +2380,6 @@
         document.getElementById('clientName').focus();
       });
 
-      // Buscador y filtros
       document.getElementById('searchInput').addEventListener('input', (e) => {
         state.searchQuery = e.target.value;
         renderOrdersList();
@@ -2405,7 +2412,6 @@
         });
       });
 
-      // Delegación de eventos en tarjetas de pedidos
       document.getElementById('ordersListContainer').addEventListener('click', (e) => {
         const actionBtn = e.target.closest('[data-action]');
         if (!actionBtn) return;
@@ -2439,7 +2445,6 @@
         }
       });
 
-      // Modal de abono
       document.getElementById('closePaymentModalBtn').addEventListener('click', closePaymentModal);
       document.getElementById('cancelPaymentBtn').addEventListener('click', closePaymentModal);
       document.getElementById('paymentForm').addEventListener('submit', handlePaymentSubmit);
@@ -2452,11 +2457,9 @@
         }
       });
 
-      // Modal de eliminación
       document.getElementById('cancelDeleteBtn').addEventListener('click', closeDeleteModal);
       document.getElementById('confirmDeleteBtn').addEventListener('click', confirmDeleteOrder);
 
-      // Modal de guía para 3 dispositivos
       const guideModal = document.getElementById('guideModal');
       document.getElementById('openGuideBtn').addEventListener('click', (e) => {
         e.preventDefault();
@@ -2472,7 +2475,6 @@
         guideModal.classList.remove('flex');
       });
 
-      // Modal de cambiar sala compartida
       const roomModal = document.getElementById('roomModal');
       document.getElementById('switchRoomBtn').addEventListener('click', (e) => {
         e.preventDefault();
@@ -2514,13 +2516,11 @@
         copyToClipboard(state.roomCode, `Código de sala "${state.roomCode}" copiado.`);
       });
 
-      // Toast cerrar
       document.getElementById('closeToastBtn').addEventListener('click', () => {
         document.getElementById('toastBanner').classList.add('hidden');
       });
     }
 
-    // Arranque de la aplicación
     window.addEventListener('DOMContentLoaded', () => {
       const expiresInput = document.getElementById('adExpiresDate');
       if (expiresInput && !expiresInput.value) {
